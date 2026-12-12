@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AutoForge — Drivers</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header></header>
+  <main class="wrap">
+    <h1>Drivers</h1>
+    <p class="lead">Professional drivers ranked by rating and experience. Available drivers can be added to a rental.</p>
+
+    <div id="list"><p class="muted">Loading…</p></div>
+
+    <details class="add">
+      <summary>Register a driver</summary>
+      <form class="card stack" id="driver-form" style="margin-top:12px">
+        <h3>New driver</h3>
+        <div class="row">
+          <label class="grow">Name <input name="name" required></label>
+          <label class="grow">License number <input name="license_number" required></label>
+        </div>
+        <div class="row">
+          <label class="grow">Experience (years) <input name="experience_years" type="number" min="0" value="1"></label>
+          <label class="grow">Rating <input name="rating" type="number" min="0" max="5" step="0.1" value="5.0"></label>
+          <label class="grow">Daily fee <input name="daily_fee" type="number" step="0.01" value="40"></label>
+        </div>
+        <button class="btn" type="submit">Add driver</button>
+      </form>
+    </details>
+  </main>
+
+  <script src="js/api.js"></script>
+  <script>
+    nav('drivers.html');
+
+    async function load() {
+      try {
+        const drivers = await get('drivers.php');
+        document.getElementById('list').innerHTML = table(drivers, [
+          { label: 'Driver', render: d => `<strong>${esc(d.name)}</strong>` },
+          { label: 'License', key: 'license_number' },
+          { label: 'Experience', render: d => `${d.experience_years} yrs` },
+          { label: 'Rating', render: d => badge('★ ' + d.rating, 'warn') },
+          { label: 'Daily fee', render: d => money(d.daily_fee) },
+          {
+            label: 'Availability',
+            render: d => badge(d.availability_status, d.availability_status === 'Available' ? 'ok' : ''),
+          },
+        ], 'No drivers registered yet.');
+      } catch (err) {
+        fail(err);
+      }
+    }
+
+    document.getElementById('driver-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await send('drivers.php', formValues(e.target));
+        toast('Driver added');
+        e.target.reset();
+        load();
+      } catch (err) {
+        fail(err);
+      }
+    });
+
+    load();
+  </script>
+</body>
+</html>

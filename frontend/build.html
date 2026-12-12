@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AutoForge — Build</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header></header>
+  <main class="wrap">
+    <h1>Build a vehicle</h1>
+    <p class="lead">Pick a base car, bolt on compatible parts, and save the configuration to your garage.</p>
+
+    <div class="split">
+      <form class="card stack" id="build-form">
+        <label>Base vehicle <select name="vehicle_id" id="vehicle" required></select></label>
+        <label>Build name <input name="build_name" required placeholder="Midnight Supra" maxlength="100"></label>
+        <div class="row">
+          <label class="grow">Paint color <input type="color" name="paint_color" value="#FF3E3E"></label>
+          <label class="grow">Finish <select name="finish_type">
+            <option>Glossy</option><option>Matte</option><option>Metallic</option><option>Carbon</option>
+          </select></label>
+        </div>
+        <div>
+          <h3>Parts <span class="price" id="total">$0.00</span></h3>
+          <div class="part-list" id="parts"><p class="muted">Loading…</p></div>
+        </div>
+        <button class="btn" type="submit">Save build</button>
+      </form>
+
+      <div class="card">
+        <h3>My builds</h3>
+        <div id="builds"><p class="muted">Loading…</p></div>
+      </div>
+    </div>
+  </main>
+
+  <script src="js/api.js"></script>
+  <script>
+    nav('build.html');
+    let vehicleList = [];
+
+    const vehicleSelect = document.getElementById('vehicle');
+    const partsBox = document.getElementById('parts');
+    const totalBox = document.getElementById('total');
+
+    function updateTotal() {
+      const base = Number(vehicleSelect.selectedOptions[0]?.dataset.price || 0);
+      document.querySelectorAll('#parts input:checked').forEach(input => {
+        base += Number(input.dataset.price);
+      });
+      totalBox.textContent = money(base);
+    }
+
+    async function loadOptions() {
+      try {
+        const [vehicles, parts] = await Promise.all([get('vehicles.php'), get('parts.php')]);
+        vehicleList = vehicles;
+
+        vehicleSelect.innerHTML = vehicles.length
+          ? vehicles.map(v =>
+              `<option value="${v.vehicle_id}" data-price="${v.base_price}">${esc(v.manufacturer)} ${esc(v.model_name)} — ${money(v.base_price)}</option>`
+            ).join('')
+          : '<option value="">Add a vehicle first</option>';
+
+        partsBox.innerHTML = parts.length
+          ? parts.map(p => `
+              <label>
+                <input type="checkbox" value="${p.part_id}" data-price="${p.price}">
+                <span>${esc(p.name)} <span class="muted">· ${esc(p.category)} · ${esc(p.brand)}</span></span>
+                <span class="cost">${money(p.price)}</span>
+              </label>`).join('')
+          : '<p class="muted">Add parts first.</p>';
+
+        partsBox.addEventListener('change', updateTotal);
+        vehicleSelect.addEventListener('change', updateTotal);
+        updateTotal();
+      } catch (err) {
+        fail(err);
+      }
+    }
+
+    async function loadBuilds() {
+      try {
+        const builds = await get('configurations.php');
+        document.getElementById('builds').innerHTML = builds.length
+          ? table(builds, [
+              { label: 'Build', render: b => `<strong>${esc(b.build_name)}</strong>` },
+              { label: 'Vehicle', render: b => `${esc(b.manufacturer)} ${esc(b.model_name)}` },
+              { label: 'Parts', key: 'part_count' },
+              { label: 'Cost', render: b => money(b.total_cost) },
+              {
+                label: '',
+                render: b => `<button class="btn small ghost" data-publish="${b.configuration_id}" data-name="${esc(b.build_name)}">Publish</button>`,
+              },
+            ])
+          : '<p class="muted">No builds yet. Create one on the left.</p>';
+
+        document.querySelectorAll('[data-publish]').forEach(btn =>
+          btn.addEventListener('click', () => publish(btn.dataset.publish, btn.dataset.name)));
+      } catch (err) {
+        fail(err);
+      }
+    }
+
+    async function publish(configurationId, name) {
+      const title = prompt('Blueprint title', name);
+      if (!title) return;
+      const description = prompt('Short description (optional)', '') || '';
+      try {
+        await send('blueprints.php', { configuration_id: configurationId, title, description });
+        toast('Blueprint published');
+      } catch (err) {
+        fail(err);
+      }
+    }
+
+    document.getElementById('build-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const form = e.target;
+      const payload = {
+        ...formValues(form),
+        part_ids: [...document.querySelectorAll('#parts input:checked')].map(i => i.value),
+      };
+      try {
+        await send('configurations.php', payload);
+        toast('Build saved');
+        form.build_name.value = '';
+        loadBuilds();
+      } catch (err) {
+        fail(err);
+      }
+    });
+
+    (async () => {
+      await requireLogin();
+      await loadOptions();
+      await loadBuilds();
+    })();
+  </script>
+</body>
+</html>

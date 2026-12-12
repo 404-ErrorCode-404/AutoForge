@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AutoForge — Orders</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header></header>
+  <main class="wrap">
+    <h1>Customization orders and delivery</h1>
+    <p class="lead">Send a saved build to a shop, track its status, and attach a delivery.</p>
+
+    <div class="split">
+      <div class="card">
+        <h3>New order</h3>
+        <form class="stack" id="order-form">
+          <label>Shop <select name="shop_id" id="shops" required></select></label>
+          <label>Build <select name="configuration_id" id="configs"></select></label>
+          <label>Amount <input name="total_amount" type="number" step="0.01" required min="0"></label>
+          <button class="btn" type="submit">Place order</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3>Deliveries</h3>
+        <div id="deliveries"><p class="muted">Loading…</p></div>
+      </div>
+    </div>
+
+    <h2>My orders</h2>
+    <div id="orders"><p class="muted">Loading…</p></div>
+  </main>
+
+  <script src="js/api.js"></script>
+  <script>
+    nav('orders.html');
+    const STATUSES = ['Pending', 'Approved', 'In Progress', 'Completed', 'Delivered'];
+
+    async function loadForm() {
+      try {
+        const [shops, configs] = await Promise.all([get('shops.php'), get('configurations.php')]);
+        document.getElementById('shops').innerHTML = shops.length
+          ? shops.map(s => `<option value="${s.shop_id}">${esc(s.shop_name)}</option>`).join('')
+          : '<option value="">Add a shop first</option>';
+        document.getElementById('configs').innerHTML = '<option value="">No build</option>' + configs
+          .map(c => `<option value="${c.configuration_id}" data-cost="${c.total_cost}">${esc(c.build_name)} — ${money(c.total_cost)}</option>`)
+          .join('');
+      } catch (err) {
+        fail(err);
+      }
+    }
+
+    async function loadOrders() {
+      try {
+        const orders = await get('orders.php');
+        document.getElementById('orders').innerHTML = orders.length
+          ? table(orders, [
+              { label: 'Order', render: o => '#' + o.order_id },
+              { label: 'Shop', key: 'shop_name' },
+              { label: 'Build', render: o => esc(o.build_name || '—') },
+              { label: 'Amount', render: o => money(o.total_amount) },
+              { label: 'Placed', render: o => new Date(o.created_at).toLocaleDateString() },
+              {
+                label: 'Status',
+                render: o => `<select data-status="${o.order_id}">${STATUSES
+                  .map(s => `<option ${s === o.order_status ? 'selected' : ''}>${s}</option>`).join('')}</select>`,
+              },
+              {
+                label: '',
+                render: o => `<button class="btn small ghost" data-ship="${o.order_id}">Add delivery</button>`,
+              },
+            ])
+          : '<p class="muted">No orders yet.</p>';
+
+        document.querySelectorAll('[data-status]').forEach(select =>
+          select.addEventListener('change', async () => {
+            try {
+              await send('orders.php', { order_id: select.dataset.status, order_status: select.value }, { action: 'status' });
+              toast('Status updated');
+            } catch (err) {
+              fail(err);
+            }
+          }));
+
+        document.querySelectorAll('[data-ship]').forEach(btn =>
+          btn.addEventListener('click', () => ship(btn.dataset.ship)));
+      } catch (err) {
+        fail(err);
+      }
+    }
+
+    async function ship(orderId) {
+      const address = prompt('Delivery address');
+      if (!address) return;
+      try {
+        await send('deliveries.php', { order_id: orderId, delivery_address: address });
+        toast('Delivery created');
+        loadDeliveries();
+      } catch (err) {
+        fail(err);
+      }
+    }
+
+    async function loadDeliveries() {
+      try {
+        const rows = await get('deliveries.php');
+        document.getElementById('deliveries').innerHTML = table(rows, [
+          { label: 'Order', render: d => '#' + d.order_id },
+          { label: 'Tracking', key: 'tracking_number' },
+          { label: 'Status', key: 'delivery_status' },
+          { label: 'Address', key: 'delivery_address' },
+        ], 'No deliveries yet.');
+      } catch (err) {
+        fail(err);
+      }
+    }
+
+    document.getElementById('configs').addEventListener('change', (e) => {
+      const cost = e.target.selectedOptions[0]?.dataset.cost;
+      if (cost) document.querySelector('#order-form [name=total_amount]').value = cost;
+    });
+
+    document.getElementById('order-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await send('orders.php', formValues(e.target));
+        toast('Order placed');
+        loadOrders();
+      } catch (err) {
+        fail(err);
+      }
+    });
+
+    (async () => {
+      await requireLogin();
+      await Promise.all([loadForm(), loadOrders(), loadDeliveries()]);
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+# OS / editor junk
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.idea/
+.vscode/
+
+# Logs
+*.log
+
+# Local environment overrides
+.env
+.env.*
+# Local DB credentials
+backend/config/db.local.php
+
+# Screenshot, not source
+942856621_1686334823148280_4634354525413767434_n.png

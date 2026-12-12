@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AutoForge — Automotive Customization & Rental</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header></header>
+  <main class="wrap">
+    <section class="hero">
+      <h1>Build it. Share it. Drive it.</h1>
+      <p class="lead">AutoForge brings vehicle customization, blueprint sharing, shops, rentals and drivers into one platform. Plan a build with real parts, publish it for the community, and earn reward points when others adopt it.</p>
+      <div class="row">
+        <a class="btn" href="build.html">Start a build</a>
+        <a class="btn ghost" href="blueprints.html">Browse blueprints</a>
+      </div>
+    </section>
+
+    <h2>Available rentals</h2>
+    <div class="grid" id="rentals"><p class="muted">Loading…</p></div>
+
+    <h2>Popular blueprints</h2>
+    <div class="grid" id="blueprints"><p class="muted">Loading…</p></div>
+
+    <h2>Shops</h2>
+    <div class="grid" id="shops"><p class="muted">Loading…</p></div>
+  </main>
+
+  <script src="js/api.js"></script>
+  <script>
+    nav('index.html');
+
+    async function load() {
+      try {
+        const [rentals, blueprints, shops] = await Promise.all([
+          get('rentals.php', { resource: 'vehicles' }),
+          get('blueprints.php'),
+          get('shops.php'),
+        ]);
+
+        document.getElementById('rentals').innerHTML = rentals.length
+          ? rentals.slice(0, 6).map(v => `
+              <div class="card">
+                <h3>${esc(v.model_name)} <span class="price">${money(v.daily_rate)}/day</span></h3>
+                <p class="meta">${esc(v.manufacturer)} · ${esc(v.license_plate)}</p>
+                <p class="meta">${badge(v.availability_status, 'ok')}</p>
+              </div>`).join('')
+          : '<p class="muted">No rental vehicles yet.</p>';
+
+        document.getElementById('blueprints').innerHTML = blueprints.length
+          ? blueprints.slice(0, 6).map(b => `
+              <div class="card">
+                <h3>${esc(b.title)} <span class="price">${money(b.total_cost)}</span></h3>
+                <p class="meta">${esc(b.manufacturer)} ${esc(b.vehicle_model)} · by ${esc(b.creator_name)}</p>
+                <p class="meta">${badge(b.download_count + ' downloads', 'hot')} ${badge(b.likes_count + ' likes')}</p>
+              </div>`).join('')
+          : '<p class="muted">No blueprints yet.</p>';
+
+        document.getElementById('shops').innerHTML = shops.length
+          ? shops.slice(0, 6).map(s => `
+              <div class="card">
+                <h3>${esc(s.shop_name)} ${badge('★ ' + s.rating, 'warn')}</h3>
+                <p class="meta">${esc(s.owner_name)}</p>
+                <p class="meta">${esc(s.address)}</p>
+              </div>`).join('')
+          : '<p class="muted">No shops yet.</p>';
+      } catch (err) {
+        fail(err);
+      }
+    }
+    load();
+  </script>
+</body>
+</html>

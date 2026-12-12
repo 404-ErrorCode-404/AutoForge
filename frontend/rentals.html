@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AutoForge — Rentals</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header></header>
+  <main class="wrap">
+    <h1>Rentals and trips</h1>
+    <p class="lead">Book an available vehicle, optionally with a driver, then log the trips.</p>
+
+    <div class="split">
+      <div class="card">
+        <h3>Book a rental</h3>
+        <form class="stack" id="rental-form">
+          <label>Vehicle <select name="rental_vehicle_id" id="vehicles" required></select></label>
+          <label>Driver (optional) <select name="driver_id" id="drivers"></select></label>
+          <div class="row">
+            <label class="grow">Start <input name="start_date" type="date" required></label>
+            <label class="grow">End <input name="end_date" type="date" required></label>
+          </div>
+          <button class="btn" type="submit">Book rental</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3>Log a trip</h3>
+        <form class="stack" id="trip-form">
+          <label>Rental <select name="rental_id" id="my-active" required></select></label>
+          <div class="row">
+            <label class="grow">From <input name="start_location" required></label>
+            <label class="grow">To <input name="destination" required></label>
+          </div>
+          <div class="row">
+            <label class="grow">Distance (km) <input name="distance" type="number" step="0.1" required></label>
+            <label class="grow">Status <select name="trip_status"><option>Scheduled</option><option>Ongoing</option><option>Completed</option></select></label>
+          </div>
+          <button class="btn" type="submit">Add trip</button>
+        </form>
+      </div>
+    </div>
+
+    <h2>My rentals</h2>
+    <div id="rentals"><p class="muted">Loading…</p></div>
+
+    <h2>My trips</h2>
+    <div id="trips"><p class="muted">Loading…</p></div>
+
+    <details class="add">
+      <summary>Add a rental vehicle to the fleet</summary>
+      <form class="card stack" id="fleet-form" style="margin-top:12px">
+        <h3>New rental vehicle</h3>
+        <label>Catalog vehicle <select name="vehicle_id" id="fleet-vehicle" required></select></label>
+        <div class="row">
+          <label class="grow">License plate <input name="license_plate" required maxlength="20"></label>
+          <label class="grow">Daily rate <input name="daily_rate" type="number" step="0.01" min="0" required></label>
+        </div>
+        <button class="btn" type="submit">Add to fleet</button>
+      </form>
+    </details>
+  </main>
+
+  <script src="js/api.js"></script>
+  <script>
+    nav('rentals.html');
+
+    async function loadOptions() {
+      try {
+        const [vehicles, drivers] = await Promise.all([
+          get('rentals.php', { resource: 'vehicles' }),
+          get('drivers.php'),
+        ]);
+
+        document.getElementById('vehicles').innerHTML = vehicles.length
+          ? vehicles.map(v => `<option value="${v.rental_vehicle_id}">${esc(v.manufacturer)} ${esc(v.model_name)} (${esc(v.license_plate)}) — ${money(v.daily_rate)}/day</option>`).join('')
+          : '<option value="">No vehicles available</option>';
+
+        document.getElementById('drivers').innerHTML = '<option value="">No driver</option>' + drivers
+          .filter(d => d.availability_status === 'Available')
+          .map(d => `<option value="${d.driver_id}">${esc(d.name)} — ${money(d.daily_fee)}/day ★${d.rating}</option>`)
+          .join('');
+      } catch (err) {
+        fail(err);
+      }
+    }
+
+    async function loadRentals() {
+      try {
+        const rentals = await get('rentals.php');
+        document.getElementById('rentals').innerHTML = table(rentals, [
+          { label: 'Rental', render: r => '#' + r.rental_id },
+          { label: 'Vehicle', render: r => `${esc(r.manufacturer)} ${esc(r.model_name)}` },
+          { label: 'Plate', key: 'license_plate' },
+          { label: 'Driver', render: r => esc(r.driver_name || 'Self-drive') },
+          { label: 'Dates', render: r => `${r.start_date} → ${r.end_date}` },
+          { label: 'Cost', render: r => money(r.total_cost) },
+          { label: 'Status', render: r => badge(r.rental_status, r.rental_status === 'Active' ? 'ok' : '') },
+          {
+            label: '',
+            render: r => r.rental_status === 'Active'
+              ? `<button class="btn small danger" data-cancel="${r.rental_id}">Cancel</button>`
+              : '',
+          },
+        ], 'No rentals yet.');
+
+        document.querySelectorAll('[data-cancel]').forEach(btn =>
+          btn.addEventListener('click', async () => {
+            try {
+              await send('rentals.php', { rental_id: btn.dataset.cancel }, { action: 'cancel' });
+              toast('Rental cancelled');
+              loadAll();
+            } catch (err) {
+              fail(err);
+            }
+          }));
+
+        document.getElementById('my-active').innerHTML = rentals.filter(r => r.rental_status === 'Active').length
+          ? rentals.filter(r => r.rental_status === 'Active')
+              .map(r => `<option value="${r.rental_id}">#${r.rental_id} — ${esc(r.model_name)} (${r.start_date} → ${r.end_date})</option>`)
+              .join('')
+          : '<option value="">No active rental</option>';
+      } catch (err) {
+        fail(err);
+      }
+    }
+
+    async function loadTrips() {
+      try {
+        const trips = await get('trips.php');
+        document.getElementById('trips').innerHTML = table(trips, [
+          { label: 'Trip', render: t => '#' + t.trip_id },
+          { label: 'Rental', render: t => '#' + t.rental_id },
+          { label: 'Vehicle', key: 'model_name' },
+          { label: 'Route', render: t => `${esc(t.start_location)} → ${esc(t.destination)}` },
+          { label: 'Distance', render: t => `${t.distance} km` },
+          { label: 'Status', render: t => badge(t.trip_status) },
+        ], 'No trips logged yet.');
+      } catch (err) {
+        fail(err);
+      }
+    }
+
+    async function loadFleetOptions() {
+      const vehicles = await get('vehicles.php');
+      document.getElementById('fleet-vehicle').innerHTML = vehicles.length
+        ? vehicles.map(v => `<option value="${v.vehicle_id}">${esc(v.manufacturer)} ${esc(v.model_name)}</option>`).join('')
+        : '<option value="">Add a catalog vehicle first</option>';
+    }
+
+    function loadAll() {
+      return Promise.all([loadOptions(), loadRentals(), loadTrips(), loadFleetOptions()]);
+    }
+
+    document.getElementById('fleet-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await send('rentals.php', formValues(e.target), { action: 'vehicle' });
+        toast('Rental vehicle added');
+        e.target.reset();
+        loadAll();
+      } catch (err) {
+        fail(err);
+      }
+    });
+
+    document.getElementById('rental-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const result = await send('rentals.php', formValues(e.target));
+        toast(`Booked for ${result.days} day(s), total ${money(result.total_cost)}`);
+        loadAll();
+      } catch (err) {
+        fail(err);
+      }
+    });
+
+    document.getElementById('trip-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await send('trips.php', formValues(e.target));
+        toast('Trip added');
+        loadTrips();
+      } catch (err) {
+        fail(err);
+      }
+    });
+
+    (async () => {
+      await requireLogin();
+      await loadAll();
+    })();
+  </script>
+</body>
+</html>

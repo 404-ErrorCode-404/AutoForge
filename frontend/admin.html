@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AutoForge — CSV Import</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header></header>
+  <main class="wrap">
+    <h1>CSV data import</h1>
+    <p class="lead">Upload a CSV whose first row is a header. Columns that match the target table are imported; unknown columns are ignored.</p>
+
+    <div class="split">
+      <form class="card stack" id="import-form">
+        <h3>New import</h3>
+        <label>Target table <select name="target">
+          <option value="vehicles">Vehicles</option>
+          <option value="parts">Parts</option>
+          <option value="shops">Shops</option>
+        </select></label>
+        <label>CSV file <input name="file" type="file" accept=".csv,text/csv" required></label>
+        <button class="btn" type="submit">Import</button>
+        <p class="muted">
+          Vehicles: manufacturer_id, model_name, year, base_price, fuel_type, vehicle_type, base_hp, base_torque, top_speed, zero_to_sixty<br>
+          Parts: name, category, brand, price, hp_boost, torque_boost, handling_boost, weight_delta, compatibility_type, stock_quantity<br>
+          Shops: owner_name, shop_name, address, contact_phone, rating, services_offered
+        </p>
+      </form>
+
+      <div class="card">
+        <h3>Import log</h3>
+        <div id="imports"><p class="muted">Loading…</p></div>
+      </div>
+    </div>
+  </main>
+
+  <script src="js/api.js"></script>
+  <script>
+    nav('admin.html');
+
+    async function loadImports() {
+      try {
+        const rows = await get('csv_import.php');
+        document.getElementById('imports').innerHTML = table(rows, [
+          { label: 'File', key: 'file_name' },
+          { label: 'Target', key: 'target_table' },
+          { label: 'Records', key: 'records_imported' },
+          { label: 'Uploaded', render: r => new Date(r.upload_date).toLocaleString() },
+        ], 'No imports yet.');
+      } catch (err) {
+        fail(err);
+      }
+    }
+
+    document.getElementById('import-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const form = e.target;
+      const target = form.target.value;
+      try {
+        const res = await fetch(`${API}/csv_import.php?target=${target}`, {
+          method: 'POST',
+          body: new FormData(form),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `Import failed (${res.status})`);
+        toast(`Imported ${data.imported} row(s) into ${data.target}`);
+        form.file.value = '';
+        loadImports();
+      } catch (err) {
+        fail(err);
+      }
+    });
+
+    (async () => {
+      await requireLogin();
+      await loadImports();
+    })();
+  </script>
+</body>
+</html>
