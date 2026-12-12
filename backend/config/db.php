@@ -43,3 +43,43 @@ function db(): PDO
         ],
     );
 }
+
+function json(mixed $data, int $status = 200): never
+{
+    http_response_code($status);
+    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
+set_exception_handler(fn(Throwable $e) => json(['error' => $e->getMessage()], 500));
+
+function body(): array
+{
+    return json_decode(file_get_contents('php://input'), true) ?: [];
+}
+
+function only(string $method): void
+{
+    if ($_SERVER['REQUEST_METHOD'] !== $method) {
+        json(['error' => 'Method not allowed'], 405);
+    }
+}
+
+function me(): array
+{
+    if (empty($_SESSION['user_id'])) {
+        json(['error' => 'Login required'], 401);
+    }
+    $st = db()->prepare('SELECT user_id, username, email, reward_points, role FROM Users WHERE user_id = ?');
+    $st->execute([$_SESSION['user_id']]);
+    return $st->fetch() ?: json(['error' => 'Login required'], 401);
+}
+
+function required(array $in, string ...$keys): void
+{
+    foreach ($keys as $key) {
+        if (!isset($in[$key]) || $in[$key] === '') {
+            json(['error' => "$key is required"], 400);
+        }
+    }
+}
