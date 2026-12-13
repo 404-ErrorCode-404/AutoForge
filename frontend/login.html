@@ -62,7 +62,7 @@
       const data = formValues(e.target);
       try {
         await send('auth.php', data, { action: mode });
-        location.href = localStorage.getItem('afterLogin') || 'build.html';
+        location.href = localStorage.getItem('afterLogin') || 'index.html';
       } catch (err) {
         fail(err);
       }
