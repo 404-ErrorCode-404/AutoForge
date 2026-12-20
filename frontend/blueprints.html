@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AutoForge — Blueprints</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header></header>
+  <main class="wrap">
+    <h1>Community blueprints</h1>
+    <p class="lead">Adopt someone's build to copy it into your garage. The creator earns reward points each time.</p>
+
+    <div id="list"><p class="muted">Loading…</p></div>
+    <div id="detail" style="margin-top:20px"></div>
+  </main>
+
+  <script src="js/api.js"></script>
+  <script>
+    nav('blueprints.html');
+
+    async function load() {
+      try {
+        const blueprints = await get('blueprints.php');
+        document.getElementById('list').innerHTML = blueprints.length
+          ? table(blueprints, [
+              { label: 'Blueprint', render: b => `<strong>${esc(b.title)}</strong>` },
+              { label: 'Creator', key: 'creator_name' },
+              { label: 'Vehicle', render: b => `${esc(b.manufacturer)} ${esc(b.vehicle_model)}` },
+              { label: 'Cost', render: b => money(b.total_cost) },
+              { label: 'Downloads', render: b => badge(b.download_count, 'hot') },
+              { label: 'Likes', key: 'likes_count' },
+              {
+                label: '',
+                render: b => `
+                  <button class="btn small ghost" data-view="${b.blueprint_id}">Parts</button>
+                  <button class="btn small" data-adopt="${b.blueprint_id}">Adopt</button>`,
+              },
+            ], 'No blueprints published yet.')
+          : '<p class="muted">No blueprints yet. Save a build and publish it from the Build page.</p>';
+
+        document.querySelectorAll('[data-adopt]').forEach(btn =>
+          btn.addEventListener('click', () => adopt(btn.dataset.adopt)));
+        document.querySelectorAll('[data-view]').forEach(btn =>
+          btn.addEventListener('click', () => showParts(btn.dataset.view)));
+      } catch (err) {
+        fail(err);
+      }
+    }
+
+    async function adopt(blueprintId) {
+      await requireLogin();
+      try {
+        const result = await send('blueprints.php', { blueprint_id: blueprintId }, { action: 'adopt' });
+        toast(`Copied into your garage as build #${result.configuration_id}`);
+        load();
+      } catch (err) {
+        fail(err);
+      }
+    }
+
+    async function showParts(blueprintId) {
+      try {
+        const bp = await get('blueprints.php', { id: blueprintId });
+        document.getElementById('detail').innerHTML = `
+          <div class="card">
+            <h3>${esc(bp.title)} ${badge(bp.download_count + ' downloads', 'hot')}</h3>
+            <p class="meta">${esc(bp.description || 'No description')}</p>
+            ${table(bp.parts, [
+              { label: 'Part', key: 'name' },
+              { label: 'Category', key: 'category' },
+              { label: 'Brand', key: 'brand' },
+              { label: 'Price', render: p => money(p.price) },
+            ], 'This blueprint has no parts.')}
+          </div>`;
+      } catch (err) {
+        fail(err);
+      }
+    }
+
+    load();
+  </script>
+</body>
+</html>

@@ -25,6 +25,7 @@ const NAV = [
   ['Vehicles', 'vehicles.html'],
   ['Parts', 'parts.html'],
   ['Drivers', 'drivers.html'],
+  ['Blueprints', 'blueprints.html'],
   ['Admin', 'admin.html'],
 ];
 
