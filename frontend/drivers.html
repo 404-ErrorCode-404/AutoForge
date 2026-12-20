@@ -10,37 +10,22 @@
   <header></header>
   <main class="wrap">
     <h1>Drivers</h1>
-    <p class="lead">Professional drivers ranked by rating and experience. Available drivers can be added to a rental.</p>
+    <p class="lead">Professional drivers ranked by rating and experience. Available drivers can be added to a rental. Admins add drivers; clients can register themselves as drivers and switch back to client anytime.</p>
 
     <div id="list"><p class="muted">Loading…</p></div>
-
-    <details class="add">
-      <summary>Register a driver</summary>
-      <form class="card stack" id="driver-form" style="margin-top:12px">
-        <h3>New driver</h3>
-        <div class="row">
-          <label class="grow">Name <input name="name" required></label>
-          <label class="grow">License number <input name="license_number" required></label>
-        </div>
-        <div class="row">
-          <label class="grow">Experience (years) <input name="experience_years" type="number" min="0" value="1"></label>
-          <label class="grow">Rating <input name="rating" type="number" min="0" max="5" step="0.1" value="5.0"></label>
-          <label class="grow">Daily fee <input name="daily_fee" type="number" step="0.01" value="40"></label>
-        </div>
-        <button class="btn" type="submit">Add driver</button>
-      </form>
-    </details>
+    <div id="actions"></div>
   </main>
 
   <script src="js/api.js"></script>
   <script>
     nav('drivers.html');
+    let me = null;
 
     async function load() {
       try {
         const drivers = await get('drivers.php');
         document.getElementById('list').innerHTML = table(drivers, [
-          { label: 'Driver', render: d => `<strong>${esc(d.name)}</strong>` },
+          { label: 'Driver', render: d => `<strong>${esc(d.name)}</strong>${d.username ? ` <span class="muted">@${esc(d.username)}</span>` : ''}` },
           { label: 'License', key: 'license_number' },
           { label: 'Experience', render: d => `${d.experience_years} yrs` },
           { label: 'Rating', render: d => badge('★ ' + d.rating, 'warn') },
@@ -55,19 +40,112 @@
       }
     }
 
-    document.getElementById('driver-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      try {
-        await send('drivers.php', formValues(e.target));
-        toast('Driver added');
-        e.target.reset();
-        load();
-      } catch (err) {
-        fail(err);
-      }
-    });
+    async function renderActions() {
+      const box = document.getElementById('actions');
 
-    load();
+      if (!me) {
+        box.innerHTML = `<p class="muted" style="margin-top:16px">
+          <a href="login.html">Sign in</a> as an admin to add drivers, or sign in as a client to register yourself as a driver.</p>`;
+        return;
+      }
+
+      if (me.role === 'admin') {
+        box.innerHTML = `
+          <details class="add" open>
+            <summary>Add a driver</summary>
+            <form class="card stack" id="driver-form" style="margin-top:12px">
+              <h3>New driver</h3>
+              <div class="row">
+                <label class="grow">Name <input name="name" required></label>
+                <label class="grow">License number <input name="license_number" required></label>
+              </div>
+              <div class="row">
+                <label class="grow">Experience (years) <input name="experience_years" type="number" min="0" value="1"></label>
+                <label class="grow">Rating <input name="rating" type="number" min="0" max="5" step="0.1" value="5.0"></label>
+                <label class="grow">Daily fee <input name="daily_fee" type="number" step="0.01" value="40"></label>
+              </div>
+              <button class="btn" type="submit">Add driver</button>
+            </form>
+          </details>`;
+        box.querySelector('#driver-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          try {
+            await send('drivers.php', formValues(e.target), { action: 'add' });
+            toast('Driver added');
+            e.target.reset();
+            load();
+          } catch (err) {
+            fail(err);
+          }
+        });
+        return;
+      }
+
+      if (me.role === 'driver') {
+        box.innerHTML = `
+          <div class="card" style="margin-top:16px">
+            <h3>You are registered as a driver</h3>
+            <p class="muted">Switch back to a plain client account whenever you like — your driver profile is kept, so you can return as a driver later.</p>
+            <button class="btn" id="leave-driver">Switch back to client</button>
+          </div>`;
+        box.querySelector('#leave-driver').addEventListener('click', async () => {
+          try {
+            await send('drivers.php', {}, { action: 'deactivate' });
+            me = await get('auth.php', { action: 'me' });
+            toast('You are now a client again');
+            await renderActions();
+            load();
+          } catch (err) {
+            fail(err);
+          }
+        });
+        return;
+      }
+
+      const existing = await get('drivers.php', { mine: 1 }).catch(() => null);
+      const returning = existing
+        ? '<p class="muted">Welcome back — your saved driver profile is filled in. Submitting puts you back on duty as a driver.</p>'
+        : `<p class="muted">This registers a driver profile on your account (@${esc(me.username)}). You keep all client features and can switch back anytime.</p>`;
+      box.innerHTML = `
+        <details class="add" open>
+          <summary>Register as a driver</summary>
+          <form class="card stack" id="driver-form" style="margin-top:12px">
+            <h3>Become a driver</h3>
+            ${returning}
+            <div class="row">
+              <label class="grow">Name <input name="name" value="${esc(existing?.name ?? me.username)}" required></label>
+              <label class="grow">License number <input name="license_number" value="${esc(existing?.license_number ?? '')}" required></label>
+            </div>
+            <div class="row">
+              <label class="grow">Experience (years) <input name="experience_years" type="number" min="0" value="${existing?.experience_years ?? 1}"></label>
+              <label class="grow">Daily fee <input name="daily_fee" type="number" step="0.01" value="${existing?.daily_fee ?? 40}"></label>
+            </div>
+            <button class="btn" type="submit">Register as driver</button>
+          </form>
+        </details>`;
+      box.querySelector('#driver-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          await send('drivers.php', formValues(e.target), { action: 'register' });
+          me = await get('auth.php', { action: 'me' });
+          toast('You are now registered as a driver');
+          await renderActions();
+          load();
+        } catch (err) {
+          fail(err);
+        }
+      });
+    }
+
+    (async () => {
+      try {
+        me = await get('auth.php', { action: 'me' });
+      } catch {
+        me = null;
+      }
+      await renderActions();
+      load();
+    })();
   </script>
 </body>
 </html>

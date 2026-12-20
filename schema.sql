@@ -144,12 +144,14 @@ CREATE TABLE IF NOT EXISTS RentalVehicles (
 -- 12. Drivers Table
 CREATE TABLE IF NOT EXISTS Drivers (
     driver_id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NULL UNIQUE,
     name VARCHAR(100) NOT NULL,
     license_number VARCHAR(50) NOT NULL UNIQUE,
     experience_years INT NOT NULL,
     rating DECIMAL(2, 1) DEFAULT 5.0,
     daily_fee DECIMAL(8, 2) DEFAULT 40.00,
-    availability_status ENUM('Available', 'On Trip', 'Off Duty') DEFAULT 'Available'
+    availability_status ENUM('Available', 'On Trip', 'Off Duty') DEFAULT 'Available',
+    CONSTRAINT fk_drivers_user FOREIGN KEY (user_id) REFERENCES Users(user_id) ON DELETE SET NULL
 );
 
 -- 13. Rentals Table
