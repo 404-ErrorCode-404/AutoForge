@@ -22,11 +22,24 @@ const esc = (value) =>
 const money = (n) => '$' + Number(n || 0).toFixed(2);
 
 const NAV = [
-  ['Vehicles', 'vehicles.html'],
-  ['Parts', 'parts.html'],
-  ['Drivers', 'drivers.html'],
-  ['Blueprints', 'blueprints.html'],
-  ['Admin', 'admin.html'],
+  ['Home', 'index.html'],
+  ['Build', [
+    ['vehicles.html', 'Vehicles'],
+    ['parts.html', 'Parts'],
+    ['build.html', 'Configurator'],
+    ['blueprints.html', 'Blueprints'],
+  ]],
+  ['Services', [
+    ['shops.html', 'Shops'],
+    ['rentals.html', 'Rentals'],
+    ['drivers.html', 'Drivers'],
+  ]],
+  ['Account', [
+    ['orders.html', 'Orders'],
+    ['dashboard.html', 'Dashboard'],
+    ['admin.html', 'CSV import'],
+    ['login.html', 'Profile'],
+  ]],
 ];
 
 async function nav(active) {
